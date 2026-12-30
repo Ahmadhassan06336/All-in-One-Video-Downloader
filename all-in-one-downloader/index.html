@@ -18,11 +18,13 @@ input{border:2px solid var(--main);background:var(--card);color:var(--ink);text-
 button,a.btn{background:var(--main);color:#fff;border:0;font-weight:700;cursor:pointer;text-decoration:none}
 button:disabled{opacity:.6}
 #result{margin-top:1.5rem}
-#result img{width:60%;display:block;margin:auto;border-radius:.8rem}
+#result>img{width:60%;display:block;margin:auto;border-radius:.8rem}
 input,button,a.btn{min-height:3.5rem}
 h1,#result p{overflow-wrap:anywhere}
-@media (max-width:480px){main{padding:2rem 1rem}h1{font-size:clamp(1.6rem,8vw,2.1rem);text-align:center}#result img{width:80%}}
+@media (max-width:480px){main{padding:2rem 1rem}h1{font-size:clamp(1.6rem,8vw,2.1rem);text-align:center}#result>img{width:80%}}
 select{width:100%;font:inherit;border:2px solid var(--main);border-radius:.6rem;padding:.9rem;margin-top:.7rem;background:var(--card);color:var(--ink)}
+.photos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.8rem;margin-top:.7rem}
+.photos img{width:100%;aspect-ratio:3/4;object-fit:contain;background:var(--card);border-radius:.8rem;display:block}
 </style>
 </head>
 <body>
@@ -65,8 +67,32 @@ $('go').onclick = async () => {
       a.href = direct ? u : '/api/download?type=' + type + '&u=' + encodeURIComponent(u);
       if (direct) a.target = '_blank';
       $('result').append(a);
+      return a;
     };
-    (d.items || []).forEach(i => add(i.label, i.url, i.type, i.direct));
+    const items = d.items || [];
+    const isPhoto = i => i.url && /photo|image|jpe?g|png|webp/i.test(i.type + ' ' + i.label);
+    const photos = items.filter(isPhoto);
+    if (photos.length) {
+      img.remove();
+      const grid = document.createElement('div');
+      grid.className = 'photos';
+      photos.forEach(i => {
+        const box = document.createElement('div');
+        const pic = new Image();
+        pic.alt = i.label;
+        pic.referrerPolicy = 'no-referrer';
+        const proxy = '/api/download?type=' + i.type + '&u=' + encodeURIComponent(i.url);
+        pic.onerror = () => {
+          if (!i.direct && pic.getAttribute('src') !== proxy) pic.src = proxy;
+          else pic.remove();
+        };
+        pic.src = i.url;
+        box.append(pic, add(i.label, i.url, i.type, i.direct));
+        grid.append(box);
+      });
+      $('result').append(grid);
+    }
+    items.filter(i => !isPhoto(i)).forEach(i => add(i.label, i.url, i.type, i.direct));
     add('Download Full HD video', d.hd, 'mp4');
     add('Download normal video', d.sd, 'mp4');
     add('Download MP3', d.music, 'mp3');

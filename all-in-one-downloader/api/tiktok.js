@@ -65,11 +65,26 @@ async function youtube(url, quality, res) {
   }
 }
 
+// Follows redirects one step at a time, staying on snapchat.com.
+async function snapchatPage(url) {
+  let next = new URL(url);
+  for (let i = 0; i < 6; i++) {
+    if (next.protocol !== 'https:' || !/(^|\.)snapchat\.com$/.test(next.hostname))
+      throw new Error('Link redirected outside Snapchat: ' + next.protocol + '//' + next.hostname);
+    const r = await fetch(next, { redirect: 'manual', headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' } });
+    const to = r.status >= 300 && r.status < 400 && r.headers.get('location');
+    if (!to) {
+      if (!r.ok) throw new Error('Snapchat ' + r.status);
+      return r.text();
+    }
+    next = new URL(to, next);
+  }
+  throw new Error('Too many redirects');
+}
+
 async function snapchat(url, res) {
   try {
-    const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' } });
-    if (!r.ok) throw new Error('Snapchat ' + r.status);
-    const html = await r.text();
+    const html = await snapchatPage(url);
     const clean = v => (v || '').replace(/&amp;/g, '&').replace(/\\u0026/g, '&').replace(/\\u002F/gi, '/');
     const meta = name => clean(html.match(new RegExp(`<meta[^>]+property="${name}"[^>]+content="([^"]+)"`, 'i'))?.[1]);
     const video = meta('og:video:secure_url') || meta('og:video') || clean(html.match(/"contentUrl"\s*:\s*"([^"]+)"/)?.[1]);
@@ -80,7 +95,7 @@ async function snapchat(url, res) {
     res.json({ title: 'Snapchat video', cover: meta('og:image'), items: [{ label: 'Download video', url: video, type: 'mp4' }] });
   } catch (e) {
     console.error('Snapchat error:', e.message);
-    res.status(502).json({ error: 'Snapchat download failed. Please try again later.' });
+    res.status(502).json({ error: 'Snapchat download failed. ' + e.message });
   }
 }
 

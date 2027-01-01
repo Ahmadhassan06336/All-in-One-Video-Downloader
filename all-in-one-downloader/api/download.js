@@ -9,7 +9,8 @@ export default async function handler(req, res) {
     const r = await fetch(u);
     if (!r.ok) return res.status(502).end('Download failed');
     const [mime, ext] = req.query.type === 'mp3' ? ['audio/mpeg', 'mp3']
-      : req.query.type === 'jpg' ? ['image/jpeg', 'jpg'] : ['video/mp4', 'mp4'];
+      : req.query.type === 'jpg' ? ['image/jpeg', 'jpg']
+      : req.query.type === 'png' ? ['image/png', 'png'] : ['video/mp4', 'mp4'];
     res.setHeader('Content-Type', mime);
     res.setHeader('Content-Disposition', `attachment; filename="video-${Date.now()}.${ext}"`);
     Readable.fromWeb(r.body).pipe(res);

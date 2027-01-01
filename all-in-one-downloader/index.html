@@ -18,47 +18,44 @@ input{border:2px solid var(--main);background:var(--card);color:var(--ink);text-
 button,a.btn{background:var(--main);color:#fff;border:0;font-weight:700;cursor:pointer;text-decoration:none}
 button:disabled{opacity:.6}
 #result{margin-top:1.5rem}
-#result>img{width:60%;display:block;margin:auto;border-radius:.8rem}
+#result img{width:60%;display:block;margin:auto;border-radius:.8rem}
+#result figure{margin:1.5rem 0 0}
+#result figure img{width:100%}
+figcaption{font-weight:700;text-align:center;margin-bottom:.4rem}
 input,button,a.btn{min-height:3.5rem}
 h1,#result p{overflow-wrap:anywhere}
-@media (max-width:480px){main{padding:2rem 1rem}h1{font-size:clamp(1.6rem,8vw,2.1rem);text-align:center}#result>img{width:80%}}
+@media (max-width:480px){#result figure img{width:100%!important}main{padding:2rem 1rem}h1{font-size:clamp(1.6rem,8vw,2.1rem);text-align:center}#result img{width:80%}}
 select{width:100%;font:inherit;border:2px solid var(--main);border-radius:.6rem;padding:.9rem;margin-top:.7rem;background:var(--card);color:var(--ink)}
-.photos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.8rem;margin-top:.7rem}
-.photos img{width:100%;aspect-ratio:3/4;object-fit:contain;background:var(--card);border-radius:.8rem;display:block}
 </style>
 </head>
 <body>
 <main>
   <h1>All In One Video Downloader</h1>
-  <input id="link" type="url" placeholder="Paste a link" aria-label="Video link">
-  <select id="q" aria-label="YouTube quality" hidden>
-    <option value="1080">YouTube quality: 1080p</option>
-    <option value="720" selected>YouTube quality: 720p</option>
-    <option value="480">YouTube quality: 480p</option>
-    <option value="360">YouTube quality: 360p</option>
-  </select>
+  <input id="link" type="url" placeholder="TikTok, Instagram or Snapchat link" aria-label="Video link">
   <button id="go">Download</button>
   <p id="msg" role="status"></p>
   <div id="result"></div>
 </main>
 <script>
 const $ = id => document.getElementById(id);
-$('link').oninput = () => { $('q').hidden = !/youtu\.?be/i.test($('link').value); };
 $('go').onclick = async () => {
   $('result').replaceChildren();
   $('msg').textContent = 'Finding your video…';
   $('go').disabled = true;
   try {
-    const r = await fetch('/api/tiktok?url=' + encodeURIComponent($('link').value.trim()) + '&q=' + $('q').value);
+    const r = await fetch('/api/tiktok?url=' + encodeURIComponent($('link').value.trim()));
     const d = await r.json().catch(() => { throw new Error('Download service was not found or is not responding. Please try again later.'); });
     if (!r.ok) throw new Error(d.error);
+    const view = u => /\.(cdninstagram\.com|fbcdn\.net)\//.test(u) ? '/api/download?type=jpg&u=' + encodeURIComponent(u) : u;
+    const photos = (d.items || []).filter(i => i.type === 'jpg').length;
     const img = new Image();
-    img.src = d.cover; img.alt = '';
+    if (d.cover && !photos) img.src = view(d.cover); img.alt = '';
     img.referrerPolicy = 'no-referrer';
     img.onerror = () => img.remove();
     const title = document.createElement('p');
     title.textContent = d.title;
-    $('result').append(img, title);
+    if (img.src) $('result').append(img);
+    $('result').append(title);
     const add = (label, u, type, direct) => {
       if (!u) return;
       const a = document.createElement('a');
@@ -67,32 +64,21 @@ $('go').onclick = async () => {
       a.href = direct ? u : '/api/download?type=' + type + '&u=' + encodeURIComponent(u);
       if (direct) a.target = '_blank';
       $('result').append(a);
-      return a;
     };
-    const items = d.items || [];
-    const isPhoto = i => i.url && /photo|image|jpe?g|png|webp/i.test(i.type + ' ' + i.label);
-    const photos = items.filter(isPhoto);
-    if (photos.length) {
-      img.remove();
-      const grid = document.createElement('div');
-      grid.className = 'photos';
-      photos.forEach(i => {
-        const box = document.createElement('div');
-        const pic = new Image();
-        pic.alt = i.label;
-        pic.referrerPolicy = 'no-referrer';
-        const proxy = '/api/download?type=' + i.type + '&u=' + encodeURIComponent(i.url);
-        pic.onerror = () => {
-          if (!i.direct && pic.getAttribute('src') !== proxy) pic.src = proxy;
-          else pic.remove();
-        };
-        pic.src = i.url;
-        box.append(pic, add(i.label, i.url, i.type, i.direct));
-        grid.append(box);
-      });
-      $('result').append(grid);
-    }
-    items.filter(i => !isPhoto(i)).forEach(i => add(i.label, i.url, i.type, i.direct));
+    (d.items || []).forEach((i, n) => {
+      if (i.type !== 'jpg') return add(i.label, i.url, i.type, i.direct);
+      const box = document.createElement('figure');
+      const number = document.createElement('figcaption');
+      number.textContent = 'Photo ' + (n + 1) + ' / ' + d.items.length;
+      const pic = new Image();
+      pic.referrerPolicy = 'no-referrer';
+      pic.loading = 'lazy';
+      pic.alt = 'Photo ' + (n + 1);
+      pic.src = view(i.url);
+      box.append(number, pic);
+      $('result').append(box);
+      add('Download photo ' + (n + 1), i.url, 'jpg', i.direct);
+    });
     add('Download Full HD video', d.hd, 'mp4');
     add('Download normal video', d.sd, 'mp4');
     add('Download MP3', d.music, 'mp3');
